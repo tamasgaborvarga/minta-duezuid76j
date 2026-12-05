@@ -1,14 +1,14 @@
 {
   "name": "Minta – sampler",
   "short_name": "Minta",
-  "description": "Samplelj, szeletelj és rakj össze ütemeket a telefonodon.",
-  "lang": "hu",
+  "description": "Sample, slice and sequence beats on your phone, then take the stems and MIDI into your DAW.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#151311",
-  "theme_color": "#151311",
+  "background_color": "#0e0e0d",
+  "theme_color": "#0e0e0d",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

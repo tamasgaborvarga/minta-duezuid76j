@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T00:00:00Z",
+  "title": "Design System: Minta",
+  "extensions": {
+    "colorMeta": {
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#0e0e0d", "tonalRamp": ["#0e0e0d", "#161615", "#222220", "#2e2e2c", "#3a3a37", "#55554f", "#77776f", "#a2a29b"] },
+      "ink-raised": { "role": "neutral", "displayName": "Ink Raised", "canonical": "#161615", "tonalRamp": ["#0e0e0d", "#161615", "#1e1e1d", "#262625", "#30302e", "#3a3a37", "#4a4a46", "#5c5c57"] },
+      "line": { "role": "neutral", "displayName": "Rule Grey", "canonical": "#3a3a37", "tonalRamp": ["#161615", "#222220", "#2e2e2c", "#3a3a37", "#4a4a46", "#5e5e59", "#77776f", "#a2a29b"] },
+      "line-hi": { "role": "neutral", "displayName": "Rule Grey High", "canonical": "#77776f", "tonalRamp": ["#2e2e2c", "#3a3a37", "#4f4f4b", "#63635e", "#77776f", "#8d8d86", "#a2a29b", "#c6c6c0"] },
+      "bone": { "role": "neutral", "displayName": "Bone", "canonical": "#ededE8", "tonalRamp": ["#3a3a37", "#55554f", "#77776f", "#a2a29b", "#c6c6c0", "#dcdcd6", "#ededE8", "#f7f7f4"] },
+      "mute": { "role": "neutral", "displayName": "Mute", "canonical": "#a2a29b", "tonalRamp": ["#3a3a37", "#55554f", "#6e6e6a", "#88887f", "#a2a29b", "#b8b8b2", "#d0d0ca", "#ededE8"] },
+      "grey": { "role": "neutral", "displayName": "Grey", "canonical": "#6e6e6a", "tonalRamp": ["#222220", "#3a3a37", "#55554f", "#6e6e6a", "#88887f", "#a2a29b", "#c6c6c0", "#ededE8"] },
+      "signal-red": { "role": "primary", "displayName": "Signal Red", "canonical": "#e5322d", "tonalRamp": ["#3d0e0c", "#661713", "#8f201b", "#b92822", "#e5322d", "#ec625e", "#f39592", "#f9cac8"] },
+      "code-yellow": { "role": "secondary", "displayName": "Code Yellow", "canonical": "#f2c230", "tonalRamp": ["#3f3108", "#68510e", "#927114", "#bc921b", "#f2c230", "#f5d064", "#f8df95", "#fcefca"] },
+      "code-blue": { "role": "secondary", "displayName": "Code Blue", "canonical": "#2f5bea", "tonalRamp": ["#0b1740", "#13276b", "#1b3896", "#2449c1", "#2f5bea", "#6082ef", "#94abf4", "#c9d5fa"] },
+      "on-blue": { "role": "neutral", "displayName": "On Blue White", "canonical": "#ffffff", "tonalRamp": ["#3a3a3a", "#555555", "#777777", "#999999", "#bbbbbb", "#dddddd", "#f0f0f0", "#ffffff"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Catalogue number on the start screen only." },
+      "headline": { "displayName": "Headline", "purpose": "Selected pad number in the editor, in the pad's hue." },
+      "numeral": { "displayName": "Numeral", "purpose": "Readouts such as BPM; tabular, wide." },
+      "title": { "displayName": "Title", "purpose": "Pad name field and sheet headings, uppercase." },
+      "wordmark": { "displayName": "Wordmark", "purpose": "MINTA beside its code strip." },
+      "body": { "displayName": "Body", "purpose": "Hints, sheet text, start line (max 34ch)." },
+      "label": { "displayName": "Label", "purpose": "Every button, chip, tab, field label and status message; uppercase, tracked 0.16em." }
+    },
+    "shadows": [
+      { "name": "selected-ring", "value": "inset 0 0 0 2px #ededE8", "purpose": "Selected pad only; a drawn rule, not elevation." },
+      { "name": "sheet-scrim", "value": "rgba(0, 0, 0, 0.7)", "purpose": "Backdrop behind bottom sheets." }
+    ],
+    "motion": [
+      { "name": "record-blink", "value": "0.9s steps(2, start) infinite", "purpose": "Armed record dot blinks to 25% opacity; disabled under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "wide", "value": "600px" },
+      { "name": "column-max", "value": "720px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Hairline Box Button",
+      "kind": "button",
+      "refersTo": "button-box",
+      "description": "Default control: square 1px hairline box with tracked uppercase label.",
+      "html": "<button class=\"ds-box\">Resample</button>",
+      "css": ".ds-box { height: 40px; min-width: 40px; padding: 0 12px; border: 1px solid #77776f; border-radius: 0; background: transparent; color: #ededE8; font: 500 11px/1.2 Archivo, system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; cursor: pointer; } .ds-box:active { background: #161615; } .ds-box:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Transport Toggle (on)",
+      "kind": "button",
+      "refersTo": "button-box-on",
+      "description": "Chain / Click toggles: sharp box, bone fill when on.",
+      "html": "<button class=\"ds-box ds-on\">Chain</button>",
+      "css": ".ds-box { height: 40px; padding: 0 9px; border: 1px solid #77776f; border-radius: 0; background: transparent; color: #ededE8; font: 500 11px/1.2 Archivo, system-ui, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; } .ds-box.ds-on { background: #ededE8; color: #0e0e0d; border-color: #ededE8; } .ds-box:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Catalogue Cell Button",
+      "kind": "custom",
+      "refersTo": "button-cell",
+      "description": "Signature action: bone-ruled box split into a red icon cell and a tracked label.",
+      "html": "<button class=\"ds-cell\"><span class=\"ds-ico\"><svg viewBox=\"0 0 18 18\" width=\"18\" height=\"18\"><path d=\"M5 3l10 6-10 6z\" fill=\"currentColor\"/></svg></span><span class=\"ds-lbl\">Start</span></button>",
+      "css": ".ds-cell { height: 46px; display: inline-flex; align-items: stretch; padding: 0; border: 1px solid #ededE8; border-radius: 0; background: transparent; color: #ededE8; cursor: pointer; } .ds-cell .ds-ico { width: 46px; display: grid; place-items: center; border-right: 1px solid #ededE8; background: #e5322d; color: #0e0e0d; } .ds-cell .ds-lbl { display: flex; align-items: center; padding: 0 14px; font: 500 11px/1.2 Archivo, system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; } .ds-cell:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Toggle Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Pad toggles (Reverse, Hold to play, Choke, Keys mode): bordered pill, bone when on.",
+      "html": "<button class=\"ds-chip\">Reverse</button> <button class=\"ds-chip ds-on\">Keys mode</button>",
+      "css": ".ds-chip { border: 1px solid #77776f; background: transparent; border-radius: 999px; padding: 9px 14px; color: #a2a29b; font: 500 11px/1.2 Archivo, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; } .ds-chip.ds-on { background: #ededE8; border-color: #ededE8; color: #0e0e0d; } .ds-chip:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; }"
+    },
+    {
+      "name": "FX Hold Chip",
+      "kind": "chip",
+      "refersTo": "chip-hold-on",
+      "description": "Momentary FX button: pill, red fill only while held.",
+      "html": "<button class=\"ds-chip ds-hold\">Repeat (hold)</button>",
+      "css": ".ds-chip { border: 1px solid #77776f; background: transparent; border-radius: 999px; padding: 9px 14px; color: #a2a29b; font: 500 11px/1.2 Archivo, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; } .ds-hold:active { background: #e5322d; border-color: #e5322d; color: #0e0e0d; } .ds-chip:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Pad",
+      "kind": "card",
+      "refersTo": "pad",
+      "description": "Hairline grid cell with number, name and row-hue code strip; fills with its hue when struck.",
+      "html": "<button class=\"ds-pad\" style=\"--pc:#2f5bea;--pon:#ffffff\"><span class=\"ds-no\">09</span><span><span class=\"ds-name\">Kick low</span><i class=\"ds-code\"></i></span></button>",
+      "css": ".ds-pad { width: 120px; aspect-ratio: 1 / 0.9; border: 1px solid #77776f; border-radius: 0; background: transparent; padding: 9px 10px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; color: #ededE8; cursor: pointer; } .ds-no { font: 500 13px Archivo, system-ui, sans-serif; font-stretch: 125%; color: #a2a29b; } .ds-name { display: block; font: 500 11px/1.25 Archivo, system-ui, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px; } .ds-code { display: block; width: 22px; height: 5px; background: var(--pc); } .ds-pad:hover { box-shadow: inset 0 0 0 2px #ededE8; } .ds-pad:active { background: var(--pc); } .ds-pad:active .ds-no, .ds-pad:active .ds-name { color: var(--pon); } .ds-pad:active .ds-code { background: var(--pon); } .ds-pad:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Pattern Boxes",
+      "kind": "custom",
+      "refersTo": "pattern-box",
+      "description": "A-D pattern run sharing hairlines; active bone, queued red outline.",
+      "html": "<div class=\"ds-pats\"><button class=\"ds-pat ds-active\">A</button><button class=\"ds-pat\">B</button><button class=\"ds-pat ds-queued\">C</button><button class=\"ds-pat\">D</button></div>",
+      "css": ".ds-pats { display: flex; } .ds-pat { width: 36px; height: 40px; border: 1px solid #77776f; margin-left: -1px; background: transparent; color: #ededE8; font: 500 15px Archivo, system-ui, sans-serif; font-stretch: 125%; border-radius: 0; position: relative; cursor: pointer; } .ds-pat:first-child { margin-left: 0; } .ds-pat.ds-active { background: #ededE8; color: #0e0e0d; border-color: #ededE8; z-index: 1; } .ds-pat.ds-queued { border-color: #e5322d; color: #e5322d; z-index: 2; } .ds-pat:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; z-index: 3; }"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Three equal tabs, hairline separators, active tab bone-filled.",
+      "html": "<nav class=\"ds-tabs\"><button class=\"ds-tab ds-active\">Pads</button><button class=\"ds-tab\">Sequence</button><button class=\"ds-tab\">Effects</button></nav>",
+      "css": ".ds-tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: 360px; background: #0e0e0d; border-top: 1px solid #77776f; } .ds-tab { border: 0; border-right: 1px solid #3a3a37; background: transparent; height: 56px; color: #a2a29b; font: 500 11px/1.2 Archivo, system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer; } .ds-tab:last-child { border-right: 0; } .ds-tab.ds-active { background: #ededE8; color: #0e0e0d; } .ds-tab:focus-visible { outline: 1px solid #ededE8; outline-offset: -3px; }"
+    },
+    {
+      "name": "BPM Readout",
+      "kind": "input",
+      "refersTo": "numeral",
+      "description": "Label over a wide numeral with a single hairline underline.",
+      "html": "<label class=\"ds-readout\"><span class=\"ds-lbl\">BPM</span><input type=\"number\" value=\"92\"></label>",
+      "css": ".ds-readout { display: flex; flex-direction: column; gap: 3px; } .ds-lbl { font: 500 11px/1.2 Archivo, system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #a2a29b; } .ds-readout input { width: 64px; height: 28px; padding: 0; background: transparent; border: 0; border-bottom: 1px solid #77776f; color: #ededE8; font: 500 24px/1 Archivo, system-ui, sans-serif; font-stretch: 125%; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; appearance: textfield; } .ds-readout input:focus-visible { outline: 1px solid #ededE8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Strip",
+      "kind": "custom",
+      "refersTo": "status-strip",
+      "description": "Full-width hairline message strip docked above the nav (top edge while a sheet is open).",
+      "html": "<div class=\"ds-strip\">Pattern B queued</div>",
+      "css": ".ds-strip { width: 360px; background: #0e0e0d; color: #ededE8; border-top: 1px solid #ededE8; padding: 10px 16px; font: 500 11px/1.5 Archivo, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Catalogue Sleeve",
+    "overview": "Every sound is a catalogue entry and every pattern a numbered release. The screen is a matte black sleeve: near-black ground, white 1px hairlines, a wide grotesk for numerals and marks, tracked uppercase labels. One white hairline plot owns the field (the stacked ridge plot of all sixteen pad waveforms on the Pads view, the polar plot on Effects), and everything else is quiet boxes ruled in grey.\n\nColour is coded, not decorative. Four hues (red, yellow, blue, bone white) are assigned one per pad row and live as small code strips beside numbers. A hue goes full-field only when its pad is struck, and a selected ridge draws in its hue at double weight. Everything at rest is ink, bone and grey.\n\nThe interface is dense and one-handed: a sticky transport at the top, a fixed three-tab bar at the bottom, a 720px column on larger screens. It rejects the category default of grey DAW panels, pastel clip colours and rounded pads.",
+    "keyCharacteristics": [
+      "Matte black ground (ink) with bone hairlines; flat, no shadows, no glow.",
+      "Sharp hairline boxes for every control except the toggle chips, which are bordered pills.",
+      "Archivo variable: wide (wdth 125) weight-500 numerals and marks, uppercase tracked 11px labels, tabular figures everywhere.",
+      "Four coded hues, one per pad row, shown as small strips until a pad is struck.",
+      "English UI, product name \"Minta\", catalogue number MNT 001."
+    ],
+    "rules": [
+      { "name": "The Coded Hue Rule", "body": "Each pad row owns one hue (row 1 red, 2 yellow, 3 blue, 4 bone). A hue appears as a small strip (22x5px on pads, 8x4px in the sequencer, 16x6px in the wordmark code) and fills a whole box only while that pad is struck.", "section": "colors" },
+      { "name": "The Bone Is On Rule", "body": "\"Selected\" and \"on\" are always a bone fill with ink text. Red means live or armed, never merely selected.", "section": "colors" },
+      { "name": "The No Italic Rule", "body": "No italics anywhere. `font-synthesis: none` and `font-style: normal` on the body; hierarchy comes from weight, width and size only.", "section": "typography" },
+      { "name": "The Plain Running Text Rule", "body": "Running text is set at one weight. No inline bold inside a sentence; emphasis is a separate element (a label, a numeral, a box).", "section": "typography" },
+      { "name": "The Wide Numeral Rule", "body": "Numbers that identify (catalogue, pad number, pattern letter, BPM) are set wide (wdth 125) at weight 500. Never a system display face.", "section": "typography" },
+      { "name": "The No Glow Rule", "body": "Nothing glows, blurs or casts. State changes are fills and line weights.", "section": "elevation" },
+      { "name": "The Two Shapes Rule", "body": "Toggle chips (Reverse, Hold to play, Choke, Keys mode, and the FX hold buttons) are bordered rounded pills. Every other control, including the transport toggles Chain and Click, is a sharp hairline box.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do keep the ground ink and draw structure with 1px hairlines (line for regions, line-hi for controls).",
+      "Do mark on/selected with a bone fill and ink text; reserve red for live, armed and held.",
+      "Do give each pad row its hue (red, yellow, blue, bone) and show it as a small code strip until struck.",
+      "Do set identifying numerals wide (wdth 125, weight 500) with tabular figures.",
+      "Do set every control label in 11px uppercase Archivo 500 tracked 0.16em.",
+      "Do use bordered pills for toggle chips (Reverse, Hold to play, Choke, Keys mode, FX hold) and sharp hairline boxes for everything else, including Chain and Click.",
+      "Do dock status messages as a full-width hairline strip above the nav, or at the top edge while a sheet is open.",
+      "Do write the UI in English and call the product Minta."
+    ],
+    "donts": [
+      "Don't use italics anywhere; hierarchy is weight, width and size.",
+      "Don't put bold inside running text.",
+      "Don't add drop shadows, glows or blurs.",
+      "Don't round boxes, pads, tabs or transport toggles.",
+      "Don't fill a box with a pad hue at rest, or use the hues as decoration.",
+      "Don't set text the user must read in grey; grey is for empty and inactive content.",
+      "Don't use a toast card or floating bubble for messages."
+    ]
+  }
+}

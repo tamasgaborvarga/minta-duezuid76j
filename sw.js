@@ -1,8 +1,8 @@
 // Offline működés: az app fájljai gyorsítótárból, frissítés háttérben.
-const CACHE = 'minta-v1';
+const CACHE = 'minta-v3';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
-  'js/main.js', 'js/audio.js', 'js/kit.js', 'js/store.js', 'js/export.js',
+  'assets/fonts/archivo-var.woff2', 'js/main.js', 'js/audio.js', 'js/kit.js', 'js/store.js', 'js/export.js',
 ];
 
 self.addEventListener('install', e => {

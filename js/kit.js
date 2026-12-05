@@ -1,4 +1,4 @@
-// Alap hangkészlet: szintetizált dob- és dallamhangok, hogy az app első megnyitáskor azonnal szóljon.
+// Default kit: synthesised drums and tones so the app plays on first open.
 const SR = 44100;
 
 function render(seconds, build, channels = 1) {
@@ -42,7 +42,7 @@ function sat(ctx, amount) {
 const midi = n => 440 * Math.pow(2, (n - 69) / 12);
 
 const SOUNDS = [
-  { name: 'Lábdob', len: 0.7, build: (c, o) => {
+  { name: 'Kick', len: 0.7, build: (c, o) => {
     const s = sat(c, 2.2); s.connect(o);
     const g = env(c, s, 0.002, 0.6, 1);
     const osc = c.createOscillator();
@@ -52,40 +52,40 @@ const SOUNDS = [
     const n = noise(c, 0.02), ng = env(c, o, 0.001, 0.015, 0.4); const hp = filt(c, 'highpass', 2000);
     n.connect(hp); hp.connect(ng); n.start(0);
   }},
-  { name: 'Pergő', len: 0.35, build: (c, o) => {
+  { name: 'Snare', len: 0.35, build: (c, o) => {
     const n = noise(c, 0.35), hp = filt(c, 'highpass', 1400), g = env(c, o, 0.001, 0.22, 0.8);
     n.connect(hp); hp.connect(g); n.start(0);
     const t = c.createOscillator(); t.type = 'triangle';
     t.frequency.setValueAtTime(230, 0); t.frequency.exponentialRampToValueAtTime(170, 0.08);
     const tg = env(c, o, 0.001, 0.1, 0.7); t.connect(tg); t.start(0); t.stop(0.3);
   }},
-  { name: 'Taps', len: 0.45, build: (c, o) => {
+  { name: 'Clap', len: 0.45, build: (c, o) => {
     const bp = filt(c, 'bandpass', 1300, 1.2); bp.connect(o);
     [0, 0.011, 0.023].forEach(t0 => {
       const n = noise(c, 0.02), g = env(c, bp, 0.001, 0.012, 1.3, t0); n.connect(g); n.start(t0);
     });
     const n = noise(c, 0.4), g = env(c, bp, 0.002, 0.25, 1.1, 0.03); n.connect(g); n.start(0.03);
   }},
-  { name: 'Zárt cin', len: 0.12, build: (c, o) => {
+  { name: 'Closed hat', len: 0.12, build: (c, o) => {
     const n = noise(c, 0.12), hp = filt(c, 'highpass', 7500), g = env(c, o, 0.001, 0.05, 0.6);
     n.connect(hp); hp.connect(g); n.start(0);
   }},
-  { name: 'Nyitott cin', len: 0.5, build: (c, o) => {
+  { name: 'Open hat', len: 0.5, build: (c, o) => {
     const n = noise(c, 0.5), hp = filt(c, 'highpass', 6500), g = env(c, o, 0.001, 0.4, 0.5);
     n.connect(hp); hp.connect(g); n.start(0);
   }},
-  { name: 'Perem', len: 0.12, build: (c, o) => {
+  { name: 'Rim', len: 0.12, build: (c, o) => {
     const bp = filt(c, 'bandpass', 1800, 3); bp.connect(o);
     const g = env(c, bp, 0.001, 0.04, 1.5);
     const osc = c.createOscillator(); osc.type = 'square'; osc.frequency.value = 1750;
     osc.connect(g); osc.start(0); osc.stop(0.1);
   }},
-  { name: 'Mély tam', len: 0.6, build: (c, o) => {
+  { name: 'Low tom', len: 0.6, build: (c, o) => {
     const g = env(c, o, 0.002, 0.5, 0.9); const osc = c.createOscillator();
     osc.frequency.setValueAtTime(130, 0); osc.frequency.exponentialRampToValueAtTime(80, 0.3);
     osc.connect(g); osc.start(0); osc.stop(0.6);
   }},
-  { name: 'Magas tam', len: 0.45, build: (c, o) => {
+  { name: 'High tom', len: 0.45, build: (c, o) => {
     const g = env(c, o, 0.002, 0.38, 0.9); const osc = c.createOscillator();
     osc.frequency.setValueAtTime(220, 0); osc.frequency.exponentialRampToValueAtTime(150, 0.25);
     osc.connect(g); osc.start(0); osc.stop(0.45);
@@ -94,19 +94,19 @@ const SOUNDS = [
     const n = noise(c, 0.15), bp = filt(c, 'bandpass', 6500, 1), g = env(c, o, 0.02, 0.08, 0.6);
     n.connect(bp); bp.connect(g); n.start(0);
   }},
-  { name: 'Kolomp', len: 0.4, build: (c, o) => {
+  { name: 'Cowbell', len: 0.4, build: (c, o) => {
     const bp = filt(c, 'bandpass', 900, 1.5); bp.connect(o);
     const g = env(c, bp, 0.001, 0.32, 0.6);
     [545, 815].forEach(f => { const osc = c.createOscillator(); osc.type = 'square'; osc.frequency.value = f; osc.connect(g); osc.start(0); osc.stop(0.4); });
   }},
-  { name: '808 basszus', len: 1.4, keys: true, build: (c, o) => {
+  { name: '808 bass', len: 1.4, keys: true, build: (c, o) => {
     const s = sat(c, 1.8); s.connect(o);
     const g = env(c, s, 0.003, 1.3, 0.9);
     const osc = c.createOscillator();
     osc.frequency.setValueAtTime(midi(36) * 1.5, 0); osc.frequency.exponentialRampToValueAtTime(midi(36), 0.05);
     osc.connect(g); osc.start(0); osc.stop(1.4);
   }},
-  { name: 'Pengetett b.', len: 0.6, keys: true, build: (c, o) => {
+  { name: 'Pluck bass', len: 0.6, keys: true, build: (c, o) => {
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 4;
     lp.frequency.setValueAtTime(2200, 0); lp.frequency.exponentialRampToValueAtTime(180, 0.3);
     lp.connect(o);
@@ -114,7 +114,7 @@ const SOUNDS = [
     const osc = c.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = midi(36);
     osc.connect(g); osc.start(0); osc.stop(0.6);
   }},
-  { name: 'Akkord', len: 0.9, keys: true, channels: 2, build: (c, o) => {
+  { name: 'Chord', len: 0.9, keys: true, channels: 2, build: (c, o) => {
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
     lp.frequency.setValueAtTime(3200, 0); lp.frequency.exponentialRampToValueAtTime(500, 0.6);
     lp.connect(o);
@@ -146,6 +146,8 @@ const SOUNDS = [
 ];
 
 export const KIT_SIZE = SOUNDS.length;
+// names used before the UI switched to English, for migrating saved projects
+export const KIT_NAMES_HU = ['Lábdob', 'Pergő', 'Taps', 'Zárt cin', 'Nyitott cin', 'Perem', 'Mély tam', 'Magas tam', 'Shaker', 'Kolomp', '808 basszus', 'Pengetett b.', 'Akkord', 'Pling', 'Pad'];
 
 export async function buildKit() {
   return Promise.all(SOUNDS.map(async s => ({
@@ -155,7 +157,7 @@ export async function buildKit() {
   })));
 }
 
-// Bemutató ütem, 92 BPM, boom-bap
+// Demo beat, 92 BPM, boom-bap
 export function demoPattern() {
   const g = Array.from({ length: 16 }, () => new Array(16).fill(0));
   const n = Array.from({ length: 16 }, () => new Array(16).fill(0));

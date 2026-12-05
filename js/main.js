@@ -1,17 +1,17 @@
 import { engine, initAudio, playPad, stopVoice, click, Scheduler, Recorder, autoTrim, detectOnsets, activeVoices } from './audio.js';
-import { buildKit, demoPattern, KIT_SIZE } from './kit.js';
+import { buildKit, demoPattern, KIT_SIZE, KIT_NAMES_HU } from './kit.js';
 import { kvGet, kvSet, bufPut, bufGet, bufKeys, bufDel } from './store.js';
 import { exportMix, exportStems, exportMidi, patternHasNotes } from './export.js';
 
 const $ = id => document.getElementById(id);
-const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (err) { /* nincs aktív mutató */ } };
+const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (err) { /* no active pointer */ } };
 const PAD_KEYS = '1234qwerasdfzxcv';
-const ROW_COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)'];
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const PAT_NAMES = ['A', 'B', 'C', 'D'];
+const CAT_NO = 'MNT 001';
 const VEL_NORMAL = 0.8, VEL_ACCENT = 1;
 
-// ---------- állapot ----------
+// ---------- state ----------
 let state = null;
 const buffers = new Map();
 let sel = 0;
@@ -19,9 +19,11 @@ let undoStack = [], redoStack = [], lastSnap = '';
 const voices = new Array(16).fill(null);
 const future = new Map();
 const skip = new Map();
+const hitTimes = new Array(16).fill(0);
 let playing = false, liveRec = false, queuedPattern = null, firstLoop = true;
 let stutter = null, tapeStop = false, lastVisualStep = 0, shownPattern = -1;
 let recorder = null, recSource = null, recCount = 0;
+let ridgesDirty = true;
 
 const defaultPad = (name = '', buf = null) => ({
   name, buf, start: 0, end: 1, pitch: 0, gain: 0.9, pan: 0, release: 0.1,
@@ -56,19 +58,23 @@ function toAudioBuffer(stored) {
 
 async function load() {
   let saved = null;
-  try { saved = await kvGet('project'); } catch (e) { /* nincs tároló */ }
+  try { saved = await kvGet('project'); } catch (e) { /* no storage */ }
   if (saved && saved.v === 1) {
     state = saved;
-    let kitLoaded = false;
+    let kit = null;
     for (const id of new Set(state.pads.map(p => p.buf).filter(Boolean))) {
       if (id.startsWith('kit-')) {
-        if (!kitLoaded) { await kitBuffers(); kitLoaded = true; }
+        if (!kit) kit = await kitBuffers();
         continue;
       }
       const stored = await bufGet(id).catch(() => null);
       if (stored) buffers.set(id, toAudioBuffer(stored));
     }
-    // hivatkozás nélküli felvételek törlése
+    // projects saved before the English UI keep the old Hungarian kit names
+    state.pads.forEach(p => {
+      const m = /^kit-(\d+)$/.exec(p.buf || '');
+      if (m && kit && p.name === KIT_NAMES_HU[+m[1]]) p.name = kit[+m[1]].name;
+    });
     const used = new Set(state.pads.map(p => p.buf));
     for (const id of await bufKeys().catch(() => [])) if (!used.has(id)) bufDel(id);
   } else {
@@ -92,6 +98,7 @@ function commit() {
   if (undoStack.length > 80) undoStack.shift();
   redoStack = [];
   lastSnap = s;
+  ridgesDirty = true;
   scheduleSave();
   updateUndoButtons();
 }
@@ -105,18 +112,18 @@ function restore(s) {
   applyFx();
   renderAll();
 }
-function undo() { if (!undoStack.length) return; redoStack.push(lastSnap); restore(undoStack.pop()); toast('Visszavonva'); }
+function undo() { if (!undoStack.length) return; redoStack.push(lastSnap); restore(undoStack.pop()); toast('Undone'); }
 function redo() { if (!redoStack.length) return; undoStack.push(lastSnap); restore(redoStack.pop()); }
 function updateUndoButtons() { $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length; }
 
 function addBuffer(buf) {
   const id = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   buffers.set(id, buf);
-  bufPut(id, buf).catch(() => toast('Nem sikerült menteni a hangot'));
+  bufPut(id, buf).catch(() => toast('Could not save the sound. Storage may be full.'));
   return id;
 }
 
-// ---------- hang ----------
+// ---------- audio ----------
 function ensureAudio() {
   if (!engine.ctx) initAudio(state.fx, state.bpm);
   if (engine.ctx.state !== 'running') engine.ctx.resume();
@@ -171,6 +178,8 @@ function startPlay() {
   playing = true;
   sched.start();
   $('playBtn').classList.add('on');
+  $('playLabel').textContent = 'Stop';
+  $('playBtn').setAttribute('aria-label', 'Stop');
 }
 function stopPlay() {
   playing = false;
@@ -181,6 +190,8 @@ function stopPlay() {
   queuedPattern = null;
   if (liveRec) setLiveRec(false);
   $('playBtn').classList.remove('on');
+  $('playLabel').textContent = 'Play';
+  $('playBtn').setAttribute('aria-label', 'Play');
   renderPatterns();
   markNow(-1);
 }
@@ -200,6 +211,7 @@ function hitPad(p, semis = 0) {
   const now = ctx.currentTime;
   if (pad.mono && voices[p]) stopVoice(ctx, voices[p], now);
   voices[p] = playPad(ctx, engine.input, pad, buf, now, 1, semis);
+  hitTimes[p] = performance.now();
   if (liveRec && playing) recordHit(p, semis, now);
 }
 function releasePad(p) {
@@ -223,8 +235,8 @@ function recordHit(p, semis, now) {
   renderPatterns();
 }
 
-// ---------- UI: segédek ----------
-function toast(msg, ms = 1800) {
+// ---------- UI helpers ----------
+function toast(msg, ms = 2000) {
   const t = $('toast');
   t.textContent = msg;
   t.hidden = false;
@@ -238,7 +250,13 @@ function download(blob, name) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-const padColor = p => ROW_COLORS[Math.floor(p / 4)];
+const row = p => Math.floor(p / 4);
+const padColor = p => `var(--r${row(p)})`;
+const padOn = p => `var(--on-r${row(p)})`;
+const cssCache = {};
+const cssVar = name => cssCache[name] || (cssCache[name] = getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+const padHex = p => cssVar(`--r${row(p)}`);
+const two = n => String(n).padStart(2, '0');
 const noteName = semis => { const n = ((semis % 12) + 12) % 12; return NOTE_NAMES[n] + (3 + Math.floor(semis / 12)); };
 const keySemis = k => (3 - Math.floor(k / 4)) * 4 + (k % 4);
 
@@ -265,15 +283,88 @@ function peaks(buf, n) {
   return out;
 }
 
-// ---------- UI: padek ----------
+// Envelope of a pad's playable region, resampled to n points
+function envelope(pad, n) {
+  const buf = buffers.get(pad.buf);
+  if (!buf) return null;
+  const all = peaks(buf, 512);
+  const a = pad.start * 512, b = Math.max(a + 1, pad.end * 512);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = pad.reverse ? 1 - i / (n - 1) : i / (n - 1);
+    const x = Math.min(511, Math.floor(a + t * (b - a - 1)));
+    out[i] = all[x];
+  }
+  return out;
+}
+
+// ---------- signature: the ridge plot ----------
+function drawRidgePlot(cv, { selected = -1, hits = null, alpha = 1 } = {}) {
+  const { w, h, dpr } = fitCanvas(cv);
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  const n = 160, rows = 16;
+  const top = 26 * dpr, bottom = h - 6 * dpr;
+  const gap = (bottom - top) / (rows - 1);
+  const amp = gap * 3.2;
+  const x0 = w * 0.08, x1 = w * 0.92;
+  const now = performance.now();
+  const ink = cssVar('--ink'), white = cssVar('--white'), grey = cssVar('--grey');
+  g.lineJoin = 'round';
+  for (let p = 0; p < rows; p++) {
+    const pad = state.pads[p];
+    const env = envelope(pad, n);
+    const base = top + p * gap;
+    let mx = 0.0001;
+    if (env) env.forEach(v => { if (v > mx) mx = v; });
+    const struck = hits && now - hits[p] < 180;
+    const ys = [];
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      // taper the edges so each ridge rises out of a flat line
+      const win = Math.sin(Math.PI * t) ** 0.6;
+      const v = env ? (env[i] / mx) * win * Math.min(1, pad.gain + 0.2) : 0;
+      ys.push(base - v * amp * (struck ? 1.25 : 1));
+    }
+    g.beginPath();
+    g.moveTo(0, base);
+    g.lineTo(x0, base);
+    for (let i = 0; i < n; i++) g.lineTo(x0 + (x1 - x0) * i / (n - 1), ys[i]);
+    g.lineTo(x1, base);
+    g.lineTo(w, base);
+    g.lineTo(w, base + gap);
+    g.lineTo(0, base + gap);
+    g.closePath();
+    g.fillStyle = ink;
+    g.fill();
+    g.beginPath();
+    g.moveTo(0, base); g.lineTo(x0, base);
+    for (let i = 0; i < n; i++) g.lineTo(x0 + (x1 - x0) * i / (n - 1), ys[i]);
+    g.lineTo(x1, base); g.lineTo(w, base);
+    const isSel = p === selected;
+    g.globalAlpha = alpha;
+    g.strokeStyle = struck || isSel ? padHex(p) : (env ? white : grey);
+    g.lineWidth = (isSel || struck ? 2 : 1) * dpr;
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+  return { top, gap, dpr };
+}
+
+let ridgeGeom = null;
+function drawRidges() {
+  ridgeGeom = drawRidgePlot($('ridges'), { selected: keysModeActive() ? sel : sel, hits: hitTimes });
+  ridgesDirty = false;
+}
+
+// ---------- UI: pads ----------
 const padEls = [];
 function buildPads() {
   const wrap = $('pads');
   for (let k = 0; k < 16; k++) {
     const b = document.createElement('button');
     b.className = 'pad';
-    b.style.setProperty('--pc', padColor(k));
-    b.innerHTML = `<canvas></canvas><span class="pkey">${PAD_KEYS[k].toUpperCase()}</span><span class="pname"></span>`;
+    b.innerHTML = `<span class="pno"><span class="pnum"></span><span class="pkey">${PAD_KEYS[k].toUpperCase()}</span></span><span class="pname"></span><i class="pcode"></i>`;
     b.addEventListener('pointerdown', e => {
       e.preventDefault();
       capture(b, e);
@@ -286,10 +377,25 @@ function buildPads() {
     wrap.appendChild(b);
     padEls.push(b);
   }
+  const plot = $('ridges').parentElement;
+  plot.addEventListener('pointerdown', e => {
+    if (!ridgeGeom) return;
+    const r = plot.getBoundingClientRect();
+    const y = (e.clientY - r.top) * ridgeGeom.dpr;
+    const p = Math.max(0, Math.min(15, Math.round((y - ridgeGeom.top + ridgeGeom.gap * 0.6) / ridgeGeom.gap)));
+    selectPad(p);
+    hitPad(p);
+  });
+}
+function selectPad(k) {
+  if (sel === k) return;
+  sel = k;
+  renderPads(); renderEditor(); renderSeq();
+  ridgesDirty = true;
 }
 function padDown(k) {
   if (keysModeActive()) { hitPad(sel, keySemis(k)); flashEl(k); return; }
-  if (sel !== k) { sel = k; renderPads(); renderEditor(); renderSeq(); }
+  selectPad(k);
   hitPad(k);
   flashEl(k);
 }
@@ -304,8 +410,9 @@ function flashEl(k) {
   flashTimers[k] = setTimeout(() => el.classList.remove('hit'), 110);
 }
 function flashPad(p, semis) {
+  hitTimes[p] = performance.now();
   if (currentView !== 'pads') return;
-  if (keysModeActive()) { if (p === sel) flashEl(PAD_KEYS.split('').findIndex((_, k) => keySemis(k) === semis)); }
+  if (keysModeActive()) { if (p === sel) flashEl([...Array(16).keys()].find(k => keySemis(k) === semis)); }
   else flashEl(p);
 }
 
@@ -314,47 +421,38 @@ function renderPads() {
   const base = state.pads[sel];
   padEls.forEach((el, k) => {
     const pad = state.pads[k];
+    const src = km ? sel : k;
     const empty = km ? !base.buf : !pad.buf;
     el.classList.toggle('empty', empty);
     el.classList.toggle('sel', km ? keySemis(k) === 0 : k === sel);
-    el.style.setProperty('--pc', km ? padColor(sel) : padColor(k));
-    el.querySelector('.pname').textContent = km ? noteName(keySemis(k) + base.pitch) : (pad.name || 'Üres');
-    drawThumb(el.querySelector('canvas'), km ? null : pad);
+    el.style.setProperty('--pc', padColor(src));
+    el.style.setProperty('--pon', padOn(src));
+    el.querySelector('.pnum').textContent = two(k + 1);
+    el.querySelector('.pname').textContent = km ? noteName(keySemis(k) + base.pitch) : (pad.name || 'Empty');
+    el.setAttribute('aria-label', km ? `Play ${noteName(keySemis(k) + base.pitch)}` : `Pad ${k + 1}, ${pad.name || 'empty'}`);
   });
-}
-function drawThumb(cv, pad) {
-  const { w, h } = fitCanvas(cv);
-  const g = cv.getContext('2d');
-  g.clearRect(0, 0, w, h);
-  const buf = pad && buffers.get(pad.buf);
-  if (!buf) return;
-  const all = peaks(buf, 256);
-  const a = Math.floor(pad.start * 256), b = Math.max(a + 1, Math.ceil(pad.end * 256));
-  const seg = all.subarray(a, b);
-  g.fillStyle = '#f1ebe3';
-  const bw = w / seg.length;
-  let mx = 0.001; seg.forEach(v => { if (v > mx) mx = v; });
-  for (let i = 0; i < seg.length; i++) {
-    const v = (pad.reverse ? seg[seg.length - 1 - i] : seg[i]) / mx;
-    const bh = Math.max(1, v * h);
-    g.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw - 0.5), bh);
-  }
+  ridgesDirty = true;
 }
 
-// ---------- UI: szerkesztő ----------
+// ---------- UI: editor ----------
 function renderEditor() {
   const pad = state.pads[sel];
-  $('edSwatch').style.background = padColor(sel);
+  const buf = buffers.get(pad.buf);
+  document.querySelector('.ed-head').style.setProperty('--pc', padColor(sel));
+  $('edNo').textContent = two(sel + 1);
   $('edName').value = pad.name;
   $('edName').placeholder = `Pad ${sel + 1}`;
-  $('edPitch').value = pad.pitch; $('edPitchV').textContent = (pad.pitch > 0 ? '+' : '') + pad.pitch;
+  $('edPitch').value = pad.pitch; $('edPitchV').textContent = (pad.pitch > 0 ? '+' : '') + pad.pitch + ' st';
   $('edGain').value = pad.gain; $('edGainV').textContent = Math.round(pad.gain * 100) + '%';
-  $('edPan').value = pad.pan; $('edPanV').textContent = pad.pan === 0 ? 'K' : (pad.pan < 0 ? 'B' : 'J') + Math.round(Math.abs(pad.pan) * 100);
+  $('edPan').value = pad.pan; $('edPanV').textContent = pad.pan === 0 ? 'C' : (pad.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(pad.pan) * 100);
   $('edRelease').value = pad.release; $('edReleaseV').textContent = Math.round(pad.release * 100) + '%';
   $('edReverse').classList.toggle('on', pad.reverse);
   $('edGate').classList.toggle('on', pad.gate);
   $('edMono').classList.toggle('on', pad.mono);
   $('edKeys').classList.toggle('on', pad.keys);
+  const len = buf ? ((pad.end - pad.start) * buf.duration).toFixed(2) + ' s' : '—';
+  const mode = [pad.keys ? 'Keys' : 'Pad', pad.gate ? 'Hold' : 'One-shot'].join(' / ');
+  $('edMeta').innerHTML = `<div><dt>Length</dt><dd>${len}</dd></div><div><dt>Region</dt><dd>${Math.round(pad.start * 100)}–${Math.round(pad.end * 100)}%</dd></div><div><dt>Mode</dt><dd>${mode}</dd></div>`;
   $('waveEmpty').hidden = !!pad.buf;
   $('sliceBtn').disabled = !pad.buf;
   $('clearPadBtn').disabled = !pad.buf;
@@ -368,32 +466,32 @@ function drawWave() {
   g.clearRect(0, 0, w, h);
   const pad = state.pads[sel];
   const buf = buffers.get(pad.buf);
+  g.strokeStyle = cssVar('--line');
+  g.lineWidth = dpr;
+  g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
   if (!buf) return;
-  const n = Math.min(1200, Math.floor(w / (2 * dpr)) * 2 || 200);
+  const n = Math.max(60, Math.floor(w / (2 * dpr)));
   const pk = peaks(buf, n);
-  const bw = w / n;
   const x0 = pad.start * w, x1 = pad.end * w;
+  const white = cssVar('--white'), grey = cssVar('--grey'), hue = padHex(sel);
   for (let i = 0; i < n; i++) {
-    const x = i * bw, inside = x >= x0 && x <= x1;
-    g.fillStyle = inside ? '#f1ebe3' : '#4a423a';
-    const bh = Math.max(1, pk[i] * h * 0.92);
-    g.fillRect(x, (h - bh) / 2, Math.max(1, bw - 0.5), bh);
+    const x = (i + 0.5) * (w / n);
+    const v = Math.max(0.5 * dpr, pk[i] * h * 0.44);
+    g.strokeStyle = x >= x0 && x <= x1 ? white : grey;
+    g.beginPath(); g.moveTo(x, h / 2 - v); g.lineTo(x, h / 2 + v); g.stroke();
   }
-  g.fillStyle = 'rgba(0,0,0,0.45)';
-  g.fillRect(0, 0, x0, h); g.fillRect(x1, 0, w - x1, h);
-  const col = getComputedStyle(document.documentElement).getPropertyValue(['--c0', '--c1', '--c2', '--c3'][Math.floor(sel / 4)]).trim();
-  g.fillStyle = col;
+  g.fillStyle = hue;
   [x0, x1].forEach((x, i) => {
-    g.fillRect(x - dpr, 0, 2 * dpr, h);
-    const hw = 12 * dpr;
-    g.fillRect(i ? x - hw : x, 0, hw, 14 * dpr);
+    g.fillRect(Math.round(x - (i ? dpr : 0)), 0, dpr * 1.5, h);
+    const tw = 14 * dpr, th = 14 * dpr;
+    g.fillRect(i ? x - tw : x, 0, tw, th);
   });
 }
 
 function bindEditor() {
   const pad = () => state.pads[sel];
-  const slider = (id, key, fmt) => {
-    $(id).addEventListener('input', e => { pad()[key] = parseFloat(e.target.value); renderEditor(); if (key === 'pitch') renderPads(); });
+  const slider = (id, key) => {
+    $(id).addEventListener('input', e => { pad()[key] = parseFloat(e.target.value); renderEditor(); if (key === 'pitch') renderPads(); ridgesDirty = true; });
     $(id).addEventListener('change', () => { commit(); hitPad(sel); });
   };
   slider('edPitch', 'pitch'); slider('edGain', 'gain'); slider('edPan', 'pan'); slider('edRelease', 'release');
@@ -402,16 +500,16 @@ function bindEditor() {
   });
   chip('edReverse', 'reverse', () => hitPad(sel));
   chip('edGate', 'gate'); chip('edMono', 'mono');
-  chip('edKeys', 'keys', () => toast(pad().keys ? 'Billentyűs mód: a 16 pad most hangmagasságokat játszik' : 'Billentyűs mód kikapcsolva'));
+  chip('edKeys', 'keys', () => toast(pad().keys ? 'Keys mode: the sixteen pads now play this sound chromatically' : 'Keys mode off'));
   $('edName').addEventListener('input', e => { pad().name = e.target.value; renderPads(); renderSeqLabels(); });
   $('edName').addEventListener('change', () => commit());
   $('edName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   $('edPreview').addEventListener('click', () => hitPad(sel));
   $('clearPadBtn').addEventListener('click', () => {
-    state.pads[sel] = defaultPad(''); commit(); renderAll(); toast('Pad törölve (visszavonható)');
+    state.pads[sel] = defaultPad(''); commit(); renderAll(); toast('Pad cleared. Undo brings it back.');
   });
 
-  // hullámforma kezelők húzása
+  // dragging the start and end handles
   const wrap = document.querySelector('.wave-wrap');
   let drag = null;
   wrap.addEventListener('pointerdown', e => {
@@ -435,11 +533,11 @@ function bindEditor() {
     const r = wrap.getBoundingClientRect();
     moveHandle((e.clientX - r.left) / r.width);
   });
-  const end = () => { if (!drag) return; drag = null; commit(); renderPads(); hitPad(sel); };
+  const end = () => { if (!drag) return; drag = null; commit(); renderEditor(); renderPads(); hitPad(sel); };
   wrap.addEventListener('pointerup', end);
   wrap.addEventListener('pointercancel', end);
 
-  // felvétel
+  // recording
   $('micBtn').addEventListener('click', () => toggleRecord('mic'));
   $('resampleBtn').addEventListener('click', () => toggleRecord('master'));
   $('fileIn').addEventListener('change', async e => {
@@ -450,10 +548,10 @@ function bindEditor() {
     try {
       const buf = await engine.ctx.decodeAudioData(await f.arrayBuffer());
       assignBuffer(buf, f.name.replace(/\.[^.]+$/, '').slice(0, 16), [0, 1]);
-    } catch (err) { toast('Ezt a fájlt nem tudom beolvasni'); }
+    } catch (err) { toast('This file could not be read. Try WAV, MP3 or M4A.'); }
   });
 
-  // szeletelés
+  // slicing
   $('sliceBtn').addEventListener('click', () => { $('sliceSheet').hidden = false; });
   $('sliceCancel').addEventListener('click', () => { $('sliceSheet').hidden = true; });
   $('sliceGo').addEventListener('click', () => { $('sliceSheet').hidden = true; slicePad(); });
@@ -461,27 +559,26 @@ function bindEditor() {
 
 async function toggleRecord(source) {
   ensureAudio();
+  const btn = source === 'mic' ? $('micBtn') : $('resampleBtn');
   if (recorder) {
     if (recSource !== source) return;
-    const btn = source === 'mic' ? $('micBtn') : $('resampleBtn');
     btn.classList.remove('on');
     const r = recorder; recorder = null; recSource = null;
     const buf = await r.stop();
-    if (!buf || buf.duration < 0.03) { toast('Nem lett hang a felvételen'); return; }
+    if (!buf || buf.duration < 0.03) { toast('Nothing was recorded. Check the input and try again.'); return; }
     const trim = autoTrim(buf, source === 'mic' ? 0.02 : 0.004);
-    assignBuffer(buf, (source === 'mic' ? 'Felvétel ' : 'Resample ') + (++recCount), trim);
+    assignBuffer(buf, (source === 'mic' ? 'Rec ' : 'Resample ') + (++recCount), trim);
     return;
   }
   try {
     recorder = new Recorder();
     recSource = source;
     await recorder.start(source);
-    const btn = source === 'mic' ? $('micBtn') : $('resampleBtn');
     btn.classList.add('on', 'rec-btn');
-    toast(source === 'mic' ? 'Felvétel… koppints újra a leállításhoz' : 'A kimenet felvétele… koppints újra a leállításhoz');
+    toast(source === 'mic' ? 'Recording. Tap again to stop.' : 'Recording the output. Tap again to stop.');
   } catch (err) {
     recorder = null; recSource = null;
-    toast(source === 'mic' ? 'A mikrofon nem érhető el' : 'A resample nem indult el');
+    toast(source === 'mic' ? 'Microphone unavailable. Allow access in the browser settings.' : 'Resample could not start.');
   }
 }
 
@@ -502,7 +599,7 @@ function slicePad() {
   let pts;
   if ($('sliceMode').value === 'auto') pts = detectOnsets(buf, pad.start, pad.end, maxSlices);
   else pts = Array.from({ length: maxSlices }, (_, k) => pad.start + (pad.end - pad.start) * k / maxSlices);
-  const base = (pad.name || 'Szelet').slice(0, 12);
+  const base = (pad.name || 'Slice').slice(0, 12);
   pts.forEach((s, k) => {
     const e = k + 1 < pts.length ? pts[k + 1] : pad.end;
     state.pads[sel + k] = Object.assign(defaultPad(`${base} ${k + 1}`, pad.buf), {
@@ -511,32 +608,37 @@ function slicePad() {
   });
   commit();
   renderAll();
-  toast(`${pts.length} szelet a ${sel + 1}–${sel + pts.length}. padeken (visszavonható)`, 2600);
+  toast(`${pts.length} slices on pads ${two(sel + 1)}–${two(sel + pts.length)}. Undo reverts.`, 2600);
 }
 
-// ---------- UI: szekvencer ----------
+// ---------- UI: sequencer ----------
 let rows = [], stepMarks = [];
 function buildGrid() {
   const grid = $('grid');
   const sr = document.createElement('div');
   sr.className = 'steprow';
   sr.appendChild(document.createElement('div'));
-  for (let s = 0; s < 16; s++) { const m = document.createElement('span'); sr.appendChild(m); stepMarks.push(m); }
+  for (let s = 0; s < 16; s++) {
+    const m = document.createElement('span');
+    m.textContent = s + 1;
+    if (s % 4 === 0) m.className = 'beat';
+    sr.appendChild(m); stepMarks.push(m);
+  }
   grid.appendChild(sr);
   for (let p = 0; p < 16; p++) {
-    const row = document.createElement('div');
-    row.className = 'grow';
-    row.style.setProperty('--pc', padColor(p));
+    const rowEl = document.createElement('div');
+    rowEl.className = 'grow';
+    rowEl.style.setProperty('--pc', padColor(p));
     const lab = document.createElement('button');
     lab.className = 'glabel';
-    lab.innerHTML = '<i></i><span></span>';
-    lab.addEventListener('click', () => { sel = p; renderSeq(); renderPads(); renderEditor(); hitPad(p); });
-    row.appendChild(lab);
+    lab.innerHTML = `<i></i><span class="gno">${two(p + 1)}</span><span class="gname"></span>`;
+    lab.addEventListener('click', () => { selectPad(p); renderSeq(); hitPad(p); });
+    rowEl.appendChild(lab);
     const cells = [];
     for (let s = 0; s < 16; s++) {
       const c = document.createElement('button');
       c.className = 'cell' + (s % 4 === 0 ? ' beat' : '');
-      c.setAttribute('aria-label', `${p + 1}. pad, ${s + 1}. lépés`);
+      c.setAttribute('aria-label', `Pad ${p + 1}, step ${s + 1}`);
       let timer = null, long = false;
       c.addEventListener('pointerdown', e => {
         e.preventDefault();
@@ -565,22 +667,22 @@ function buildGrid() {
       c.addEventListener('pointerleave', cancel);
       c.addEventListener('pointercancel', cancel);
       c.addEventListener('contextmenu', e => e.preventDefault());
-      row.appendChild(c);
+      rowEl.appendChild(c);
       cells.push(c);
     }
-    grid.appendChild(row);
-    rows.push({ row, lab, cells });
+    grid.appendChild(rowEl);
+    rows.push({ row: rowEl, lab, cells });
   }
 }
 function renderSeqLabels() {
-  rows.forEach(({ lab }, p) => { lab.querySelector('span').textContent = state.pads[p].name || `Pad ${p + 1}`; });
+  rows.forEach(({ lab }, p) => { lab.querySelector('.gname').textContent = state.pads[p].name || `Pad ${p + 1}`; });
 }
 function renderSeq() {
   const pat = state.patterns[state.pattern];
   shownPattern = state.pattern;
-  rows.forEach(({ row, cells }, p) => {
-    row.classList.toggle('sel', p === sel);
-    row.classList.toggle('empty', !state.pads[p].buf);
+  rows.forEach(({ row: r, cells }, p) => {
+    r.classList.toggle('sel', p === sel);
+    r.classList.toggle('empty', !state.pads[p].buf);
     cells.forEach((c, s) => {
       const v = pat.grid[p][s];
       c.classList.toggle('on', v > 0 && v < VEL_ACCENT);
@@ -610,8 +712,9 @@ function renderPatterns() {
     PAT_NAMES.forEach((n, i) => {
       const b = document.createElement('button');
       b.className = 'pat'; b.textContent = n;
+      b.setAttribute('aria-label', `Pattern ${n}`);
       b.addEventListener('click', () => {
-        if (playing && i !== state.pattern) { queuedPattern = i; renderPatterns(); toast(`${n} pattern a ciklus végén indul`, 1200); }
+        if (playing && i !== state.pattern) { queuedPattern = i; renderPatterns(); toast(`Pattern ${n} starts at the end of this loop`, 1400); }
         else { state.pattern = i; queuedPattern = null; renderPatterns(); renderSeq(); scheduleSave(); }
       });
       wrap.appendChild(b);
@@ -622,10 +725,12 @@ function renderPatterns() {
     b.classList.toggle('queued', i === queuedPattern);
     b.classList.toggle('has', patternHasNotes(state.patterns[i]));
   });
+  $('catNo').textContent = `${CAT_NO} · ${PAT_NAMES[state.pattern]}`;
 }
 function renderTransport() {
   $('bpm').value = state.bpm;
   $('swing').value = state.swing;
+  $('swingV').textContent = state.swing + '%';
   $('metroBtn').classList.toggle('on', state.metro);
   $('chainBtn').classList.toggle('on', state.chain);
   renderPatterns();
@@ -650,17 +755,17 @@ function bindTransport() {
       $('bpm').value = state.bpm; applyFx(); commit();
     }
   });
-  $('swing').addEventListener('input', e => { state.swing = +e.target.value; });
-  $('swing').addEventListener('change', () => { commit(); toast(`Swing ${state.swing}%`, 900); });
+  $('swing').addEventListener('input', e => { state.swing = +e.target.value; $('swingV').textContent = state.swing + '%'; });
+  $('swing').addEventListener('change', () => commit());
   $('metroBtn').addEventListener('click', () => { state.metro = !state.metro; renderTransport(); commit(); });
   $('chainBtn').addEventListener('click', () => {
     state.chain = !state.chain; renderTransport(); commit();
-    toast(state.chain ? 'Lánc: a nem üres patternek egymás után szólnak' : 'Lánc kikapcsolva');
+    toast(state.chain ? 'Chain on: patterns with notes play in order' : 'Chain off');
   });
   $('undoBtn').addEventListener('click', undo);
   $('redoBtn').addEventListener('click', redo);
 
-  // menü
+  // project menu
   $('menuBtn').addEventListener('click', () => { $('menuSheet').hidden = false; });
   $('menuClose').addEventListener('click', () => { $('menuSheet').hidden = true; });
   document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e => { if (e.target === s) s.hidden = true; }));
@@ -668,38 +773,39 @@ function bindTransport() {
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   const busy = async (btn, fn) => {
     const label = btn.textContent;
-    btn.disabled = true; btn.textContent = 'Készül…';
-    try { await fn(); } catch (e) { console.error(e); toast('Az export nem sikerült'); }
+    btn.disabled = true; btn.textContent = 'Rendering…';
+    try { await fn(); } catch (e) { console.error(e); toast('Export failed. Try a shorter length.'); }
     btn.disabled = false; btn.textContent = label;
   };
   $('exportWavBtn').addEventListener('click', e => busy(e.currentTarget, async () => {
-    download(await exportMix(state, buffers, cycles()), `minta-${stamp()}.wav`);
+    download(await exportMix(state, buffers, cycles()), `minta-mnt001-${stamp()}.wav`);
   }));
   $('exportStemsBtn').addEventListener('click', e => busy(e.currentTarget, async () => {
-    download(await exportStems(state, buffers, cycles()), `minta-savok-${stamp()}.zip`);
+    download(await exportStems(state, buffers, cycles()), `minta-mnt001-stems-${stamp()}.zip`);
   }));
   $('exportMidiBtn').addEventListener('click', e => busy(e.currentTarget, async () => {
-    download(exportMidi(state, cycles()), `minta-${stamp()}.mid`);
+    download(exportMidi(state, cycles()), `minta-mnt001-${stamp()}.mid`);
   }));
   let confirmNew = 0;
   $('newProjectBtn').addEventListener('click', async e => {
     const now = Date.now();
-    if (now - confirmNew > 3000) { confirmNew = now; e.currentTarget.textContent = 'Biztos? Koppints újra'; return; }
+    const btn = e.currentTarget;
+    if (now - confirmNew > 3000) { confirmNew = now; btn.textContent = 'Tap again to replace this project'; return; }
     confirmNew = 0;
-    e.currentTarget.textContent = 'Új projekt (alap készlettel)';
+    btn.textContent = 'New project with the default kit';
     if (playing) stopPlay();
     undoStack.push(lastSnap);
     state = await newProject();
     lastSnap = snap(); sel = 0;
     scheduleSave(); applyFx(); renderAll();
     $('menuSheet').hidden = true;
-    toast('Új projekt (visszavonható)');
+    toast('New project. Undo brings the old one back.');
   });
 
-  // pattern törlés / másolás
+  // pattern clear / copy
   $('seqClearBtn').addEventListener('click', () => {
     state.patterns[state.pattern] = emptyPattern(); commit(); renderSeq(); renderPatterns();
-    toast('Pattern törölve (visszavonható)');
+    toast(`Pattern ${PAT_NAMES[state.pattern]} cleared. Undo reverts.`);
   });
   $('seqCopyBtn').addEventListener('click', () => {
     const wrap = $('copyTargets');
@@ -711,7 +817,7 @@ function bindTransport() {
       b.addEventListener('click', () => {
         state.patterns[i] = JSON.parse(JSON.stringify(state.patterns[state.pattern]));
         commit(); renderPatterns(); $('copySheet').hidden = true;
-        toast(`${PAT_NAMES[state.pattern]} → ${n} másolva`);
+        toast(`Copied ${PAT_NAMES[state.pattern]} to ${n}`);
       });
       wrap.appendChild(b);
     });
@@ -720,17 +826,36 @@ function bindTransport() {
   $('copyCancel').addEventListener('click', () => { $('copySheet').hidden = true; });
 }
 
-// ---------- UI: effektek ----------
+// ---------- UI: effects ----------
+const pct = v => Math.round(v * 100) + '%';
 const FX_FMT = {
-  filter: v => Math.abs(v) < 0.02 ? 'ki' : (v < 0 ? 'Mély ' : 'Magas ') + Math.round(Math.abs(v) * 100),
-  delay: v => Math.round(v * 100) + '%', reverb: v => Math.round(v * 100) + '%',
-  drive: v => Math.round(v * 100) + '%', crush: v => Math.round(v * 100) + '%', master: v => Math.round(v * 100) + '%',
+  filter: v => Math.abs(v) < 0.02 ? 'Off' : (v < 0 ? 'LP ' : 'HP ') + Math.round(Math.abs(v) * 100),
+  delay: pct, reverb: pct, drive: pct, crush: pct, master: pct,
 };
 const FX_IDS = { filter: 'fxFilter', delay: 'fxDelay', reverb: 'fxReverb', drive: 'fxDrive', crush: 'fxCrush', master: 'fxMaster' };
 function renderFx() {
   Object.entries(FX_IDS).forEach(([k, id]) => { $(id).value = state.fx[k]; $(id + 'V').textContent = FX_FMT[k](state.fx[k]); });
   $('fxDelayTime').value = String(state.fx.delayTime);
 }
+
+function drawPolar(px = null, py = null) {
+  const cv = $('xyPlot');
+  const { w, h, dpr } = fitCanvas(cv);
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.44;
+  g.strokeStyle = cssVar('--line');
+  g.lineWidth = dpr;
+  for (let i = 1; i <= 8; i++) { g.beginPath(); g.arc(cx, cy, R * i / 8, 0, Math.PI * 2); g.stroke(); }
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * Math.PI * 2;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * R * 0.125, cy + Math.sin(a) * R * 0.125); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.stroke();
+  }
+  if (px === null) return;
+  g.strokeStyle = cssVar('--white');
+  g.beginPath(); g.moveTo(px * dpr, 0); g.lineTo(px * dpr, h); g.moveTo(0, py * dpr); g.lineTo(w, py * dpr); g.stroke();
+}
+
 function bindFx() {
   Object.entries(FX_IDS).forEach(([k, id]) => {
     $(id).addEventListener('input', e => { state.fx[k] = +e.target.value; $(id + 'V').textContent = FX_FMT[k](state.fx[k]); applyFx(); });
@@ -746,11 +871,12 @@ function bindFx() {
     const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
     dot.style.left = x * 100 + '%'; dot.style.top = (1 - y) * 100 + '%';
+    drawPolar(x * r.width, (1 - y) * r.height);
     applyFx({ ...state.fx, filter: x * 2 - 1, delay: Math.max(state.fx.delay, y), delayBoost: y * 0.25 });
   };
   xy.addEventListener('pointerdown', e => { ensureAudio(); active = true; capture(xy, e); xy.classList.add('on'); move(e); });
   xy.addEventListener('pointermove', e => active && move(e));
-  const up = () => { if (!active) return; active = false; xy.classList.remove('on'); applyFx(); };
+  const up = () => { if (!active) return; active = false; xy.classList.remove('on'); drawPolar(); applyFx(); };
   xy.addEventListener('pointerup', up); xy.addEventListener('pointercancel', up);
 
   const hold = (id, down, release) => {
@@ -761,7 +887,7 @@ function bindFx() {
     el.addEventListener('contextmenu', e => e.preventDefault());
   };
   hold('fxStutter', () => {
-    if (!playing) { toast('Az ismétlés lejátszás közben működik'); return; }
+    if (!playing) { toast('Repeat works while the pattern plays'); return; }
     stutter = { base: lastVisualStep - (lastVisualStep % 2), len: 2 };
   }, () => { stutter = null; });
   hold('fxTape', () => {
@@ -776,15 +902,16 @@ function bindFx() {
   }, () => { tapeStop = false; });
 }
 
-// ---------- nézetek, billentyűzet, rajzolás ----------
+// ---------- views, keyboard, frame loop ----------
 let currentView = 'pads';
 function bindTabs() {
   document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
     currentView = t.dataset.view;
     document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + currentView));
-    if (currentView === 'pads') { renderPads(); renderEditor(); }
+    if (currentView === 'pads') { renderPads(); renderEditor(); drawRidges(); }
     if (currentView === 'seq') renderSeq();
+    if (currentView === 'fx') drawPolar();
   }));
 }
 
@@ -817,34 +944,20 @@ function frame() {
       if (currentView === 'seq') markNow(v.pat.step);
     }
   }
-  drawScope();
-  requestAnimationFrame(frame);
-}
-let scopeData = null;
-function drawScope() {
-  const cv = $('scope');
-  const { w, h } = fitCanvas(cv);
-  const g = cv.getContext('2d');
-  g.clearRect(0, 0, w, h);
-  if (!engine.analyser) return;
-  if (!scopeData) scopeData = new Float32Array(engine.analyser.fftSize);
-  engine.analyser.getFloatTimeDomainData(scopeData);
-  g.strokeStyle = '#ff6b3d';
-  g.lineWidth = 1.5 * (window.devicePixelRatio || 1);
-  g.beginPath();
-  for (let i = 0; i < scopeData.length; i++) {
-    const x = i / (scopeData.length - 1) * w, y = h / 2 - scopeData[i] * h * 0.48;
-    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  if (currentView === 'pads') {
+    const now = performance.now();
+    if (ridgesDirty || hitTimes.some(t => now - t < 260)) drawRidges();
   }
-  g.stroke();
+  requestAnimationFrame(frame);
 }
 
 function renderAll() {
   if (sel > 15) sel = 0;
   renderTransport(); renderPads(); renderEditor(); renderSeq(); renderFx();
+  ridgesDirty = true;
 }
 
-// ---------- indulás ----------
+// ---------- boot ----------
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
 
@@ -852,16 +965,17 @@ async function boot() {
   buildPads(); buildGrid();
   bindEditor(); bindTransport(); bindFx(); bindTabs(); bindKeys();
   await load();
+  await document.fonts.ready.catch(() => {});
   renderAll();
+  drawRidgePlot($('startPlot'), { alpha: 0.9 });
   $('installBtn').addEventListener('click', async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('installBtn').hidden = true; } });
   const start = () => {
     ensureAudio();
     $('start').classList.add('hidden');
-    renderPads(); renderEditor();
+    renderPads(); renderEditor(); drawRidges();
   };
   $('startBtn').addEventListener('click', start);
-  $('start').addEventListener('pointerdown', e => { if (e.target === $('start')) start(); });
-  window.addEventListener('resize', () => { renderPads(); drawWave(); });
+  window.addEventListener('resize', () => { ridgesDirty = true; drawWave(); if (currentView === 'fx') drawPolar(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) kvSet('project', state).catch(() => {});
   });
@@ -872,5 +986,5 @@ async function boot() {
 }
 
 boot();
-// fejlesztéshez/teszthez
+// test hook
 window.__minta = { get state() { return state; }, buffers, KIT_SIZE };

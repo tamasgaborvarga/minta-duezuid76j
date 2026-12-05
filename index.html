@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="hu">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#151311">
+<meta name="theme-color" content="#0e0e0d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,163 +11,190 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4.5 12H14a5.5 5.5 0 010 11h-2" fill="none" stroke="currentColor" stroke-width="1.5" transform="translate(0 -3)"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M19.5 12H10a5.5 5.5 0 000 11h2" fill="none" stroke="currentColor" stroke-width="1.5" transform="translate(0 -3)"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.5"/></symbol>
+</svg>
+
 <div id="start" class="start">
+  <canvas id="startPlot" class="start-plot" aria-hidden="true"></canvas>
   <div class="start-inner">
-    <div class="logo">Minta</div>
-    <p>Koppints a hang bekapcsolásához.</p>
-    <button id="startBtn" class="btn primary big">Indítás</button>
+    <div class="start-mark">
+      <span class="wordmark">Minta</span>
+      <span class="code"><i class="c-g"></i><i class="c-b"></i><i class="c-y"></i><i class="c-r"></i><i class="c-w"></i></span>
+    </div>
+    <div class="start-cat">MNT 001</div>
+    <p class="start-line">Sixteen sounds, sixteen steps. Sketch the beat here, finish it in your DAW.</p>
+    <button id="startBtn" class="cell-btn primary">
+      <span class="cell-ico"><svg><use href="#i-play"/></svg></span>
+      <span class="cell-label">Start</span>
+    </button>
   </div>
 </div>
 
 <header class="transport">
+  <div class="row brand-row">
+    <span class="wordmark small">Minta</span>
+    <span class="code"><i class="c-g"></i><i class="c-b"></i><i class="c-y"></i><i class="c-r"></i><i class="c-w"></i></span>
+    <span class="spacer"></span>
+    <span class="cat" id="catNo">MNT 001 · A</span>
+    <button id="menuBtn" class="box-btn icon small" aria-label="Project menu"><svg><use href="#i-menu"/></svg></button>
+  </div>
   <div class="row">
-    <button id="playBtn" class="tbtn play" aria-label="Lejátszás">
-      <svg viewBox="0 0 24 24"><path class="i-play" d="M7 5l12 7-12 7z"/><path class="i-stop" d="M6 6h12v12H6z"/></svg>
+    <button id="playBtn" class="cell-btn play" aria-label="Play">
+      <span class="cell-ico"><svg class="ico-play"><use href="#i-play"/></svg><svg class="ico-stop"><use href="#i-stop"/></svg></span>
+      <span class="cell-label" id="playLabel">Play</span>
     </button>
-    <button id="recBtn" class="tbtn rec" aria-label="Élő felvétel"><span class="dot"></span></button>
-    <div class="field bpm">
-      <label>BPM</label>
+    <button id="recBtn" class="box-btn rec" aria-label="Record steps live"><span class="dot"></span></button>
+    <label class="readout">
+      <span class="lbl">BPM</span>
       <input id="bpm" type="number" min="40" max="240" step="1" inputmode="numeric">
-    </div>
-    <button id="tapBtn" class="tbtn small">Tap</button>
-    <div class="field swing">
-      <label>Swing</label>
+    </label>
+    <button id="tapBtn" class="box-btn">Tap</button>
+    <label class="readout swing">
+      <span class="lbl">Swing <output id="swingV"></output></span>
       <input id="swing" type="range" min="50" max="75" step="1">
-    </div>
-    <button id="metroBtn" class="tbtn small toggle" aria-label="Metronóm">Klikk</button>
+    </label>
   </div>
   <div class="row">
     <div class="patterns" id="patterns"></div>
-    <button id="chainBtn" class="tbtn small toggle" title="Patternek láncolása">Lánc</button>
-    <div class="spacer"></div>
-    <button id="undoBtn" class="tbtn small" aria-label="Visszavonás">↶</button>
-    <button id="redoBtn" class="tbtn small" aria-label="Újra">↷</button>
-    <button id="menuBtn" class="tbtn small" aria-label="Menü">⋯</button>
+    <button id="chainBtn" class="box-btn toggle">Chain</button>
+    <button id="metroBtn" class="box-btn toggle">Click</button>
+    <span class="spacer"></span>
+    <button id="undoBtn" class="box-btn icon" aria-label="Undo"><svg><use href="#i-undo"/></svg></button>
+    <button id="redoBtn" class="box-btn icon" aria-label="Redo"><svg><use href="#i-redo"/></svg></button>
   </div>
-  <canvas id="scope" class="scope" height="24"></canvas>
 </header>
 
 <main>
   <section id="view-pads" class="view active">
+    <div class="plot-wrap">
+      <canvas id="ridges" aria-label="Waveforms of all sixteen pads. Tap a line to select its pad."></canvas>
+    </div>
     <div class="pads" id="pads"></div>
     <div class="editor" id="editor">
       <div class="ed-head">
-        <span class="swatch" id="edSwatch"></span>
-        <input id="edName" class="ed-name" maxlength="16" spellcheck="false">
-        <div class="spacer"></div>
-        <button class="btn" id="edPreview">▶</button>
+        <span class="ed-no" id="edNo">01</span>
+        <input id="edName" class="ed-name" maxlength="16" spellcheck="false" aria-label="Pad name">
+        <button class="box-btn icon" id="edPreview" aria-label="Preview pad"><svg><use href="#i-play"/></svg></button>
       </div>
+      <dl class="ed-meta" id="edMeta"></dl>
       <div class="wave-wrap">
-        <canvas id="wave"></canvas>
-        <div class="wave-empty" id="waveEmpty">Üres pad. Vegyél fel hangot vagy tölts be fájlt.</div>
+        <canvas id="wave" aria-label="Waveform. Drag the handles to set start and end."></canvas>
+        <div class="wave-empty" id="waveEmpty">Empty pad. Record a sound or load a file.</div>
       </div>
       <div class="ed-actions">
-        <button class="btn rec-btn" id="micBtn"><span class="dot"></span>Felvétel</button>
-        <button class="btn" id="resampleBtn">Resample</button>
-        <label class="btn file">Fájl<input type="file" id="fileIn" accept="audio/*"></label>
-        <button class="btn" id="sliceBtn">Szeletelés</button>
-        <button class="btn" id="clearPadBtn">Törlés</button>
+        <button class="box-btn rec-btn" id="micBtn"><span class="dot"></span>Record</button>
+        <button class="box-btn" id="resampleBtn">Resample</button>
+        <label class="box-btn file">Load file<input type="file" id="fileIn" accept="audio/*"></label>
+        <button class="box-btn" id="sliceBtn">Slice</button>
+        <button class="box-btn" id="clearPadBtn">Clear</button>
       </div>
       <div class="knobs">
-        <div class="knob"><label>Hangmag.</label><input type="range" id="edPitch" min="-24" max="24" step="1"><output id="edPitchV"></output></div>
-        <div class="knob"><label>Hangerő</label><input type="range" id="edGain" min="0" max="1.5" step="0.01"><output id="edGainV"></output></div>
-        <div class="knob"><label>Pan</label><input type="range" id="edPan" min="-1" max="1" step="0.05"><output id="edPanV"></output></div>
-        <div class="knob"><label>Lecsengés</label><input type="range" id="edRelease" min="0" max="1" step="0.01"><output id="edReleaseV"></output></div>
+        <label class="knob"><span class="lbl">Pitch</span><output id="edPitchV"></output><input type="range" id="edPitch" min="-24" max="24" step="1"></label>
+        <label class="knob"><span class="lbl">Level</span><output id="edGainV"></output><input type="range" id="edGain" min="0" max="1.5" step="0.01"></label>
+        <label class="knob"><span class="lbl">Pan</span><output id="edPanV"></output><input type="range" id="edPan" min="-1" max="1" step="0.05"></label>
+        <label class="knob"><span class="lbl">Release</span><output id="edReleaseV"></output><input type="range" id="edRelease" min="0" max="1" step="0.01"></label>
       </div>
       <div class="chips">
-        <button class="chip" id="edReverse">Visszafelé</button>
-        <button class="chip" id="edGate">Csak nyomva</button>
-        <button class="chip" id="edMono">Mono (elvág)</button>
-        <button class="chip" id="edKeys">Billentyűs mód</button>
+        <button class="chip" id="edReverse">Reverse</button>
+        <button class="chip" id="edGate">Hold to play</button>
+        <button class="chip" id="edMono">Choke</button>
+        <button class="chip" id="edKeys">Keys mode</button>
       </div>
     </div>
   </section>
 
   <section id="view-seq" class="view">
     <div class="seq-tools">
-      <span class="hint">Koppints a lépésre. Hosszan nyomva: hangsúly.</span>
-      <div class="spacer"></div>
-      <button class="btn" id="seqClearBtn">Pattern törlése</button>
-      <button class="btn" id="seqCopyBtn">Másolás ide…</button>
+      <span class="hint">Tap a step to toggle it. Hold for an accent.</span>
+      <span class="spacer"></span>
+      <button class="box-btn" id="seqCopyBtn">Copy to…</button>
+      <button class="box-btn" id="seqClearBtn">Clear</button>
     </div>
     <div class="grid" id="grid"></div>
   </section>
 
   <section id="view-fx" class="view">
     <div class="xy" id="xy">
-      <div class="xy-label">Nyomd és húzd: X = szűrő, Y = visszhang</div>
+      <canvas id="xyPlot" aria-hidden="true"></canvas>
+      <div class="xy-label"><span>Across: filter</span><span>Up: delay</span></div>
       <div class="xy-dot" id="xyDot"></div>
     </div>
     <div class="knobs fx">
-      <div class="knob"><label>Szűrő</label><input type="range" id="fxFilter" min="-1" max="1" step="0.01"><output id="fxFilterV"></output></div>
-      <div class="knob"><label>Visszhang</label><input type="range" id="fxDelay" min="0" max="1" step="0.01"><output id="fxDelayV"></output></div>
-      <div class="knob"><label>Visszh. idő</label><select id="fxDelayTime"><option value="0.5">1/8</option><option value="0.75">1/8 pont.</option><option value="1">1/4</option><option value="0.333">1/8 tri.</option></select></div>
-      <div class="knob"><label>Zengés</label><input type="range" id="fxReverb" min="0" max="1" step="0.01"><output id="fxReverbV"></output></div>
-      <div class="knob"><label>Torzítás</label><input type="range" id="fxDrive" min="0" max="1" step="0.01"><output id="fxDriveV"></output></div>
-      <div class="knob"><label>Lo-fi</label><input type="range" id="fxCrush" min="0" max="1" step="0.01"><output id="fxCrushV"></output></div>
-      <div class="knob"><label>Fő hangerő</label><input type="range" id="fxMaster" min="0" max="1.2" step="0.01"><output id="fxMasterV"></output></div>
+      <label class="knob"><span class="lbl">Filter</span><output id="fxFilterV"></output><input type="range" id="fxFilter" min="-1" max="1" step="0.01"></label>
+      <label class="knob"><span class="lbl">Delay</span><output id="fxDelayV"></output><input type="range" id="fxDelay" min="0" max="1" step="0.01"></label>
+      <label class="knob"><span class="lbl">Delay time</span><select id="fxDelayTime"><option value="0.5">1/8</option><option value="0.75">1/8 dotted</option><option value="1">1/4</option><option value="0.333">1/8 triplet</option></select></label>
+      <label class="knob"><span class="lbl">Reverb</span><output id="fxReverbV"></output><input type="range" id="fxReverb" min="0" max="1" step="0.01"></label>
+      <label class="knob"><span class="lbl">Drive</span><output id="fxDriveV"></output><input type="range" id="fxDrive" min="0" max="1" step="0.01"></label>
+      <label class="knob"><span class="lbl">Lo-fi</span><output id="fxCrushV"></output><input type="range" id="fxCrush" min="0" max="1" step="0.01"></label>
+      <label class="knob"><span class="lbl">Master</span><output id="fxMasterV"></output><input type="range" id="fxMaster" min="0" max="1.2" step="0.01"></label>
     </div>
     <div class="chips">
-      <button class="chip hold" id="fxStutter">Ismétlés (tartsd)</button>
-      <button class="chip hold" id="fxTape">Szalagstop (tartsd)</button>
+      <button class="chip hold" id="fxStutter">Repeat (hold)</button>
+      <button class="chip hold" id="fxTape">Tape stop (hold)</button>
     </div>
   </section>
 </main>
 
-<nav class="tabs">
-  <button class="tab active" data-view="pads">Padek</button>
-  <button class="tab" data-view="seq">Szekvencer</button>
-  <button class="tab" data-view="fx">Effektek</button>
+<nav class="tabs" aria-label="Views">
+  <button class="tab active" data-view="pads">Pads</button>
+  <button class="tab" data-view="seq">Sequence</button>
+  <button class="tab" data-view="fx">Effects</button>
 </nav>
 
 <div class="sheet" id="menuSheet" hidden>
   <div class="sheet-inner">
-    <h3>Projekt</h3>
+    <h3>Project MNT 001</h3>
     <div class="sheet-list">
-      <label class="sheet-row">Export hossza
-        <select id="exportBars"><option value="1">1 ciklus</option><option value="2">2 ciklus</option><option value="4" selected>4 ciklus</option><option value="8">8 ciklus</option></select>
+      <label class="sheet-row"><span>Export length</span>
+        <select id="exportBars"><option value="1">1 loop</option><option value="2">2 loops</option><option value="4" selected>4 loops</option><option value="8">8 loops</option></select>
       </label>
-      <button class="btn" id="exportWavBtn">Mix exportálása (WAV)</button>
-      <button class="btn" id="exportStemsBtn">Sávok exportálása (padonként WAV)</button>
-      <button class="btn" id="exportMidiBtn">MIDI exportálása</button>
-      <button class="btn" id="newProjectBtn">Új projekt (alap készlettel)</button>
-      <button class="btn" id="installBtn" hidden>Telepítés a kezdőképernyőre</button>
+      <button class="box-btn wide" id="exportWavBtn">Export mix (WAV)</button>
+      <button class="box-btn wide" id="exportStemsBtn">Export stems (one WAV per pad)</button>
+      <button class="box-btn wide" id="exportMidiBtn">Export MIDI</button>
+      <button class="box-btn wide" id="newProjectBtn">New project with the default kit</button>
+      <button class="box-btn wide" id="installBtn" hidden>Install on home screen</button>
     </div>
-    <button class="btn primary" id="menuClose">Bezárás</button>
+    <button class="box-btn wide solid" id="menuClose">Close</button>
   </div>
 </div>
 
 <div class="sheet" id="sliceSheet" hidden>
   <div class="sheet-inner">
-    <h3>Szeletelés</h3>
-    <p class="muted">A kijelölt pad hangját szétvágja, és a szeleteket a következő padekre teszi.</p>
+    <h3>Slice</h3>
+    <p class="muted">Cuts the selected pad's sound and places the slices on the following pads.</p>
     <div class="sheet-list">
-      <label class="sheet-row">Mód
-        <select id="sliceMode"><option value="auto">Automatikus (ütések mentén)</option><option value="equal">Egyenlő részek</option></select>
+      <label class="sheet-row"><span>Mode</span>
+        <select id="sliceMode"><option value="auto">At transients</option><option value="equal">Equal parts</option></select>
       </label>
-      <label class="sheet-row">Szeletek
+      <label class="sheet-row"><span>Slices</span>
         <select id="sliceCount"><option>4</option><option selected>8</option><option>16</option></select>
       </label>
     </div>
     <div class="sheet-buttons">
-      <button class="btn" id="sliceCancel">Mégse</button>
-      <button class="btn primary" id="sliceGo">Szeletelés</button>
+      <button class="box-btn wide" id="sliceCancel">Cancel</button>
+      <button class="box-btn wide solid" id="sliceGo">Slice</button>
     </div>
   </div>
 </div>
 
 <div class="sheet" id="copySheet" hidden>
   <div class="sheet-inner">
-    <h3>Pattern másolása</h3>
+    <h3>Copy pattern to</h3>
     <div class="patterns" id="copyTargets"></div>
-    <button class="btn" id="copyCancel">Mégse</button>
+    <button class="box-btn wide" id="copyCancel">Cancel</button>
   </div>
 </div>
 
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <script type="module" src="js/main.js"></script>
 </body>
